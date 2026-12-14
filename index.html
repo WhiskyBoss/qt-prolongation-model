@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QT 延長風險模型 QT Prolongation Model</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;background:#17101f;color:#ece7f5;line-height:1.55}
+header{padding:22px 16px 8px;max-width:1120px;margin:auto}h1{margin:0;font-size:clamp(1.4rem,4vw,2.1rem)}h1 span{color:#f472b6;font-size:.62em;display:block;letter-spacing:.04em}
+.sub{color:#b8a9cc;margin:6px 0}.banner{max-width:1120px;margin:10px auto;padding:12px 16px;background:#451a03;border:1px solid #f59e0b;border-radius:12px;color:#fde68a}
+main{max-width:1120px;margin:auto;padding:8px 16px 24px;display:grid;gap:16px}
+.card{background:#241832;border:1px solid #3d2b57;border-radius:16px;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+label{display:block;font-size:.9rem;color:#d8cdea;margin:10px 0 2px}label b{color:#f472b6;float:right}
+input[type=range]{width:100%;accent-color:#f472b6}
+button{background:#db2777;color:#fff;border:0;border-radius:999px;padding:8px 14px;margin:4px 4px 4px 0;cursor:pointer;font-size:.92rem}
+button.alt{background:#3d2b57}button:hover{filter:brightness(1.15)}
+canvas{width:100%;height:auto;background:#120a1c;border-radius:12px;display:block}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:#17101f;border:1px solid #3d2b57;border-radius:12px;padding:10px}.stat .v{font-size:1.45rem;font-weight:700;color:#f472b6}.stat .k{font-size:.82rem;color:#b8a9cc}
+.risk{font-size:1.1rem;font-weight:700;padding:10px 14px;border-radius:12px;margin-top:10px}
+.risk0{background:#052e16;color:#86efac}.risk1{background:#3a2e04;color:#fde68a}.risk2{background:#431407;color:#fdba74}.risk3{background:#450a0a;color:#fca5a5}
+code{background:#17101f;padding:1px 6px;border-radius:6px;color:#f9a8d4}.note{color:#b8a9cc;font-size:.9rem}
+footer{max-width:1120px;margin:auto;padding:0 16px 28px;color:#b8a9cc;font-size:.88rem}
+.legend{font-size:.88rem;color:#d8cdea}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px}
+table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:5px 8px;border-bottom:1px solid #3d2b57;text-align:left}
+</style>
+</head>
+<body>
+<header>
+<h1>QT 延長風險模型 <span>QT PROLONGATION MODEL</span></h1>
+<p class="sub">示意藥物阻斷 hERG 鉀通道（濃度–效應 Hill 關係＋通道動力學），經非線性映射推估 QTc 變化；同時考慮示意鈣通道阻斷的抵消效應、電解質敏感度與心率校正公式（Bazett／Fridericia）。</p>
+</header>
+<div class="banner">⚠ <b>非醫療建議</b>：本頁藥物皆為<b>示意藥物 A／B／C</b>、參數皆為<b>示意參數</b>，風險分層為教學示意，僅供教育用途，絕不可用於臨床判斷、心電圖判讀或用藥決策。</div>
+<main>
+<section class="card">
+<h2>示意藥物預設</h2>
+<div id="drugPresets">
+<button data-drug="A">示意藥物 A（中等 hERG 阻斷）</button>
+<button data-drug="B">示意藥物 B（強 hERG 阻斷）</button>
+<button data-drug="C">示意藥物 C（hERG＋鈣通道抵消）</button>
+</div>
+<p class="note" id="drugNote"></p>
+</section>
+
+<div class="grid">
+<section class="card">
+<h2>暴露與通道</h2>
+<label>劑量倍率 <b id="doseMultv"></b></label><input type="range" id="doseMult" min="0" max="4" step="0.1">
+<label>hERG IC<sub>50</sub>（任意濃度單位） <b id="ic50v"></b></label><input type="range" id="ic50" min="1" max="40" step="0.5">
+<label>Hill 係數 <b id="hillv"></b></label><input type="range" id="hill" min="0.5" max="2.5" step="0.1">
+<label>鈣通道抵消強度 <b id="caMitv"></b></label><input type="range" id="caMit" min="0" max="1" step="0.05">
+</section>
+<section class="card">
+<h2>受試者（示意）</h2>
+<label>基準 QTc（毫秒） <b id="baseQTcv"></b></label><input type="range" id="baseQTc" min="340" max="470" step="2">
+<label>心率（次／分） <b id="hrv"></b></label><input type="range" id="hr" min="40" max="130" step="1">
+<label>血鉀 K⁺（示意，mmol/L） <b id="potassiumv"></b></label><input type="range" id="potassium" min="2.5" max="5" step="0.1">
+<label>血鎂 Mg²⁺（示意，mmol/L） <b id="magnesiumv"></b></label><input type="range" id="magnesium" min="0.4" max="1.2" step="0.05">
+</section>
+<section class="card">
+<h2>心率校正對照</h2>
+<div id="corrTable"></div>
+<p class="note">同一條 QT 間期，用 Bazett 與 Fridericia 校正會得到不同 QTc；心率越高，Bazett 傾向高估。切換心率滑桿觀察兩者分歧。</p>
+</section>
+</div>
+
+<section class="card">
+<h2>結果（48 小時，每 12 小時給藥）</h2>
+<div class="stats">
+<div class="stat"><div class="v" id="stCmax">–</div><div class="k">濃度峰值（任意單位）</div></div>
+<div class="stat"><div class="v" id="stBlock">–</div><div class="k">hERG 阻斷率峰值</div></div>
+<div class="stat"><div class="v" id="stDelta">–</div><div class="k">ΔQTc 峰值（毫秒）</div></div>
+<div class="stat"><div class="v" id="stQTc">–</div><div class="k">QTc 峰值（毫秒）</div></div>
+<div class="stat"><div class="v" id="stAbove">–</div><div class="k">ΔQTc &gt; 30 ms 持續（小時）</div></div>
+<div class="stat"><div class="v" id="stSens">–</div><div class="k">電解質敏感度倍率</div></div>
+</div>
+<div class="risk risk0" id="riskBox">–</div>
+</section>
+
+<section class="card">
+<h2>濃度、hERG 阻斷與 ΔQTc 時程</h2>
+<p class="legend"><span class="dot" style="background:#f472b6"></span>ΔQTc（毫秒）<span class="dot" style="background:#38bdf8"></span>藥物濃度（×4 顯示）<span class="dot" style="background:#a78bfa"></span>hERG 阻斷率（×100 顯示）</p>
+<canvas id="courseCanvas" width="960" height="340"></canvas>
+</section>
+
+<section class="card">
+<h2>合成心電圖示意（峰值效應時）</h2>
+<p class="legend"><span class="dot" style="background:#94a3b8"></span>基準 QT<span class="dot" style="background:#f472b6"></span>延長後 QT（T 波後移）</p>
+<canvas id="ecgCanvas" width="960" height="300"></canvas>
+<p class="note">波形為高斯波形合成的教學示意，非真實心電圖；QT 間期以 Q 波起點至 T 波終點量測。</p>
+</section>
+
+<section class="card">
+<h2>模型方程式</h2>
+<p>hERG 阻斷（Hill）：<code>B_ss = C^h/(IC₅₀^h + C^h)</code>；通道動力學 <code>dB/dt = (B_ss − B)/τ(C)</code>，τ 隨濃度上升而縮短（結合加速）。</p>
+<p>非線性映射：<code>ΔQTc = Δmax · B^γ/(B₅₀^γ + B^γ) · 電解質敏感度 · (1 − 抵消強度·鈣通道阻斷率)</code>，Δmax=120 ms、B₅₀=0.5、γ=1.5（皆示意）。</p>
+<p>校正公式：Bazett <code>QTc = QT/√RR</code>；Fridericia <code>QTc = QT/RR^(1/3)</code>（RR 單位秒）。</p>
+<p class="note">風險分層（示意）：綜合 ΔQTc（&lt;10／10–20／20–60／&gt;60 ms）與絕對 QTc（&lt;450／450–480／480–500／&gt;500 ms）取較高者分四級，僅供教學對照，非臨床判定標準。</p>
+</section>
+</main>
+<footer>非營利教育用途 · 示意藥物與示意參數 · 非醫療建議，絕不可用於臨床決策。本站不收集任何資料，所有計算皆在本機瀏覽器完成。</footer>
+
+<script>
+(function(){
+'use strict';
+var DRUGS={
+  A:{name:'示意藥物 A',ic50:10,hill:1.2,caIC50:100,dose:100,ka:1.0,ke:0.09,V:20,note:'中等 hERG 阻斷、幾乎無鈣通道作用。'},
+  B:{name:'示意藥物 B',ic50:3,hill:1.4,caIC50:60,dose:100,ka:1.2,ke:0.07,V:20,note:'強 hERG 阻斷（低 IC₅₀），相同劑量下 ΔQTc 明顯較大。'},
+  C:{name:'示意藥物 C',ic50:8,hill:1.1,caIC50:6,dose:100,ka:0.9,ke:0.10,V:20,note:'hERG 阻斷與鈣通道阻斷並存，後者部分抵消 QT 延長——多通道效應的示意。'}
+};
+var DMAX=120,B50=0.5,GAMMA=1.5;
+var state={drug:'A',doseMult:1,ic50:10,hill:1.2,caMit:0.55,baseQTc:400,hr:60,potassium:4.0,magnesium:0.85};
+
+function hergBlock(C,ic50,hill){
+  if(C<=0)return 0;
+  var ch=Math.pow(C,hill);
+  return ch/(Math.pow(ic50,hill)+ch);
+}
+function electrolyteSensitivity(K,Mg){
+  return 1+0.6*Math.max(0,4.0-K)+0.8*Math.max(0,0.85-Mg);
+}
+function deltaQTc(block,C,opts){
+  opts=opts||state;
+  var drug=DRUGS[opts.drug]||DRUGS.A;
+  var f=Math.pow(block,GAMMA)/(Math.pow(B50,GAMMA)+Math.pow(block,GAMMA));
+  var caBlock=hergBlock(C,drug.caIC50,1.0);
+  var sens=electrolyteSensitivity(opts.potassium,opts.magnesium);
+  return DMAX*f*sens*(1-opts.caMit*caBlock);
+}
+function qtcBazett(qtMs,hr){var rr=60/hr;return qtMs/Math.sqrt(rr);}
+function qtcFridericia(qtMs,hr){var rr=60/hr;return qtMs/Math.pow(rr,1/3);}
+function qtFromQTc(qtcMs,hr){var rr=60/hr;return qtcMs*Math.sqrt(rr);} // Bazett inverse
+var RISK_LABELS=['低（示意）','中低（示意）','中高（示意）','高（示意）'];
+function riskTier(delta,absQTc){
+  var dLevel=delta<10?0:delta<20?1:delta<=60?2:3;
+  var aLevel=absQTc<450?0:absQTc<480?1:absQTc<=500?2:3;
+  var level=Math.max(dLevel,aLevel);
+  return {level:level,label:RISK_LABELS[level],deltaLevel:dLevel,absLevel:aLevel};
+}
+// Analytic repeated-dose concentration (Bateman superposition), dose every 12h
+function concentrationAt(tH,opts){
+  opts=opts||state;
+  var drug=DRUGS[opts.drug]||DRUGS.A;
+  var dose=drug.dose*opts.doseMult,ka=drug.ka,ke=drug.ke,V=drug.V,C=0;
+  for(var td=0;td<=tH;td+=12){
+    var tau=tH-td;
+    C+=dose*ka/(V*(ka-ke))*(Math.exp(-ke*tau)-Math.exp(-ka*tau));
+  }
+  return C;
+}
+function simulate(opts){
+  opts=Object.assign({},state,opts||{});
+  var hours=opts.hours||48,dt=opts.dt||0.05,steps=Math.round(hours/dt);
+  var t=[],conc=[],block=[],delta=[],qtc=[];
+  var B=0;
+  function dB(Bv,time){
+    var C=concentrationAt(time,opts);
+    var bss=hergBlock(C,opts.ic50,opts.hill);
+    var tau=0.6/(1+C/opts.ic50); // hours; binding faster at higher concentration
+    return (bss-Bv)/tau;
+  }
+  for(var n=0;n<=steps;n++){
+    var time=n*dt,C=concentrationAt(time,opts),d=deltaQTc(B,C,opts);
+    t.push(time);conc.push(C);block.push(B);delta.push(d);qtc.push(opts.baseQTc+d);
+    if(n===steps)break;
+    var k1=dB(B,time),k2=dB(B+dt/2*k1,time+dt/2),k3=dB(B+dt/2*k2,time+dt/2),k4=dB(B+dt*k3,time+dt);
+    B+=dt/6*(k1+2*k2+2*k3+k4);
+    if(B<0)B=0;if(B>1)B=1;
+  }
+  var peakDelta=Math.max.apply(null,delta),peakIdx=delta.indexOf(peakDelta);
+  var above=delta.filter(function(v){return v>30;}).length*dt;
+  return {t:t,conc:conc,block:block,delta:delta,qtc:qtc,dt:dt,
+    cmax:Math.max.apply(null,conc),peakBlock:Math.max.apply(null,block),
+    peakDelta:peakDelta,peakQTc:Math.max.apply(null,qtc),tPeakDelta:t[peakIdx],
+    hoursAbove30:above,risk:riskTier(peakDelta,Math.max.apply(null,qtc))};
+}
+// Synthetic ECG: sum of Gaussians; T-wave centre moves with QT
+function gauss(x,mu,sig){var z=(x-mu)/sig;return Math.exp(-0.5*z*z);}
+function ecgTPeakTime(qtMs){return 0.20+(qtMs/1000)*0.72;}
+function ecgSample(tSec,qtMs,hr){
+  var rr=60/hr,t=((tSec%rr)+rr)%rr;
+  var tPeak=ecgTPeakTime(qtMs);
+  return 0.12*gauss(t,0.04,0.02)-0.10*gauss(t,0.19,0.006)+1.0*gauss(t,0.205,0.007)
+        -0.20*gauss(t,0.22,0.007)+0.28*gauss(t,tPeak,0.035);
+}
+function setDrug(id){
+  if(!DRUGS[id])return false;
+  state.drug=id;state.ic50=DRUGS[id].ic50;state.hill=DRUGS[id].hill;
+  syncControls();render();return true;
+}
+// ---------- UI ----------
+function $(id){return document.getElementById(id);}
+function fmt(v,d){return (v==null||!isFinite(v))?'–':v.toFixed(d==null?1:d);}
+var sliderMap=[['doseMult','doseMult'],['ic50','ic50'],['hill','hill'],['caMit','caMit'],
+ ['baseQTc','baseQTc'],['hr','hr'],['potassium','potassium'],['magnesium','magnesium']];
+function syncControls(){sliderMap.forEach(function(m){var el=$(m[0]);if(el)el.value=state[m[1]];});}
+function syncLabels(){
+  $('doseMultv').textContent=fmt(state.doseMult)+'×';$('ic50v').textContent=fmt(state.ic50);
+  $('hillv').textContent=fmt(state.hill);$('caMitv').textContent=fmt(state.caMit,2);
+  $('baseQTcv').textContent=state.baseQTc;$('hrv').textContent=state.hr;
+  $('potassiumv').textContent=fmt(state.potassium);$('magnesiumv').textContent=fmt(state.magnesium,2);
+  $('drugNote').textContent=DRUGS[state.drug].name+'：'+DRUGS[state.drug].note+'（鈣通道 IC₅₀ = '+DRUGS[state.drug].caIC50+'，任意單位）';
+}
+function drawSeries(canvas,series,yLabel,xUnit){
+  if(!canvas||!canvas.getContext)return;
+  var ctx=canvas.getContext('2d');if(!ctx)return;
+  var W=canvas.width,H=canvas.height,padL=52,padR=14,padT=16,padB=32;
+  ctx.clearRect(0,0,W,H);
+  var xMax=0,yMax=0,yMin=Infinity;
+  series.forEach(function(s){s.x.forEach(function(v){if(v>xMax)xMax=v;});
+    s.y.forEach(function(v){if(v>yMax)yMax=v;if(v<yMin)yMin=v;});});
+  yMin=Math.min(0,yMin);if(yMax<=yMin)yMax=yMin+1;
+  var X=function(v){return padL+(W-padL-padR)*v/xMax;};
+  var Y=function(v){return H-padB-(H-padT-padB)*(v-yMin)/(yMax-yMin);};
+  ctx.strokeStyle='#3d2b57';ctx.fillStyle='#b8a9cc';ctx.font='12px system-ui';ctx.lineWidth=1;
+  for(var g=0;g<=4;g++){var val=yMin+(yMax-yMin)*g/4,yy=Y(val);
+    ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(W-padR,yy);ctx.stroke();
+    ctx.fillText(fmt(val,Math.abs(val)<10?2:0),6,yy+4);}
+  var xStep=xMax>10?6:0.2;
+  for(var xv=0;xv<=xMax+1e-9;xv+=xStep)ctx.fillText(fmt(xv,xMax>10?0:1)+xUnit,X(xv)-10,H-10);
+  ctx.fillText(yLabel,6,12);
+  series.forEach(function(s){
+    ctx.strokeStyle=s.color;ctx.lineWidth=s.width||2;ctx.beginPath();
+    var step=Math.max(1,Math.floor(s.x.length/1000));
+    for(var i=0;i<s.x.length;i+=step){var px=X(s.x[i]),py=Y(s.y[i]);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+    ctx.stroke();});
+}
+var lastResult=null;
+function render(){
+  syncLabels();
+  var r=simulate(state);lastResult=r;
+  $('stCmax').textContent=fmt(r.cmax,2);
+  $('stBlock').textContent=fmt(r.peakBlock*100,0)+'%';
+  $('stDelta').textContent='+'+fmt(r.peakDelta,0);
+  $('stQTc').textContent=fmt(r.peakQTc,0);
+  $('stAbove').textContent=fmt(r.hoursAbove30);
+  $('stSens').textContent=fmt(electrolyteSensitivity(state.potassium,state.magnesium),2)+'×';
+  var box=$('riskBox');
+  box.className='risk risk'+r.risk.level;
+  box.textContent='示意風險分層：'+r.risk.label+'（ΔQTc 峰值 +'+fmt(r.peakDelta,0)+' ms，QTc 峰值 '+fmt(r.peakQTc,0)+' ms；非臨床判定）';
+  var qtMs=qtFromQTc(r.peakQTc,state.hr);
+  $('corrTable').innerHTML='<table><tr><th>量測 QT（峰值時）</th><td>'+fmt(qtMs,0)+' ms @ '+state.hr+' 次/分</td></tr>'+
+    '<tr><th>Bazett QTc</th><td>'+fmt(qtcBazett(qtMs,state.hr),0)+' ms</td></tr>'+
+    '<tr><th>Fridericia QTc</th><td>'+fmt(qtcFridericia(qtMs,state.hr),0)+' ms</td></tr></table>';
+  drawSeries($('courseCanvas'),[
+    {x:r.t,y:r.delta,color:'#f472b6',width:2.5},
+    {x:r.t,y:r.conc.map(function(v){return v*4;}),color:'#38bdf8'},
+    {x:r.t,y:r.block.map(function(v){return v*100;}),color:'#a78bfa'}
+  ],'毫秒／縮放值','h');
+  // ECG: two beats, baseline vs peak QT (convert QTc to QT at current HR)
+  var rr=60/state.hr,xs=[],base=[],prolonged=[];
+  var qtBase=qtFromQTc(state.baseQTc,state.hr),qtPeak=qtMs;
+  for(var i=0;i<=600;i++){var tt=2*rr*i/600;xs.push(tt);
+    base.push(ecgSample(tt,qtBase,state.hr));prolonged.push(ecgSample(tt,qtPeak,state.hr));}
+  drawSeries($('ecgCanvas'),[
+    {x:xs,y:base,color:'#94a3b8'},
+    {x:xs,y:prolonged,color:'#f472b6',width:2.5}
+  ],'振幅（任意單位）','s');
+}
+function bind(){
+  sliderMap.forEach(function(m){
+    var el=$(m[0]);if(!el)return;
+    el.addEventListener('input',function(){state[m[1]]=parseFloat(el.value);render();});
+  });
+  var btns=document.querySelectorAll('#drugPresets button');
+  Array.prototype.forEach.call(btns,function(b){b.addEventListener('click',function(){setDrug(b.getAttribute('data-drug'));});});
+}
+bind();syncControls();render();
+window.__app={state:state,DRUGS:DRUGS,simulate:simulate,hergBlock:hergBlock,deltaQTc:deltaQTc,
+  electrolyteSensitivity:electrolyteSensitivity,qtcBazett:qtcBazett,qtcFridericia:qtcFridericia,
+  qtFromQTc:qtFromQTc,riskTier:riskTier,concentrationAt:concentrationAt,
+  ecgSample:ecgSample,ecgTPeakTime:ecgTPeakTime,setDrug:setDrug,
+  get lastResult(){return lastResult;}};
+})();
+</script>
+</body>
+</html>
